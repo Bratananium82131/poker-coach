@@ -1576,6 +1576,34 @@ function rangeSummary(w) {
 }
 
 /* ---------- Outs ---------- */
+/* Art des Straight-Draws: Gutshot (ein Kartenwert fehlt in der Mitte), einseitiger Draw (vier in Folge, nur ein Ende offen:
+   A-2-3-4 braucht die 5, J-Q-K-A die 10), Open-Ended (vier in Folge, beide Enden offen) oder doppelter Gutshot */
+function straightKind(cards, outRanks) {
+  const outs = Array.from(outRanks);
+  const have = new Set(cards.map((c) => c >> 2));
+  const held = (r) => have.has(r === -1 ? 12 : r);   // das Ass zählt auch unter der Zwei (Wheel)
+  if (outs.length <= 1) {
+    if (!outs.length) return 'Gutshot';
+    // Ein Kartenwert q vollendet den Straight: liegt er in der Mitte der fünf Karten, ist es ein Gutshot, am Rand ein einseitiger Draw
+    let oneEnded = false;
+    for (const q of (outs[0] === 12 ? [12, -1] : outs)) {
+      for (let s = Math.max(-1, q - 4); s <= q && s + 4 <= 12; s++) {
+        let ok = true;
+        for (let k = s; k <= s + 4; k++) if (k !== q && !held(k)) { ok = false; break; }
+        if (!ok) continue;
+        if (q > s && q < s + 4) return 'Gutshot';
+        oneEnded = true;
+      }
+    }
+    return oneEnded ? 'Einseitiger Straight-Draw' : 'Gutshot';
+  }
+  const spots = [];
+  outs.forEach((r) => { spots.push(r); if (r === 12) spots.push(-1); });
+  for (const p of spots) {
+    if (spots.indexOf(p + 5) >= 0 && held(p + 1) && held(p + 2) && held(p + 3) && held(p + 4)) return 'Open-Ended Straight Draw';
+  }
+  return outs.length === 2 ? 'Doppelter Gutshot' : 'Mehrfacher Straight-Draw';
+}
 function outsInfo(hole, board) {
   const nb = board.length;
   const res = { n: 0, parts: [], cards: [], improveN: 0, label: '', hit: 0, rule: 0, street: nb === 3 ? 1 : 2 };
@@ -1603,7 +1631,7 @@ function outsInfo(hole, board) {
     } else if (pocket && catB === 1 && cat === 3) buckets.set.push(c);
     else if (cat >= 2) buckets.improve.push(c);
   }
-  const names = { flush: 'Flush-Draw', straight: strRanks.size >= 2 ? 'Open-Ended Straight Draw' : 'Gutshot', over: 'Overcards', set: 'Set-Draw' };
+  const names = { flush: 'Flush-Draw', straight: straightKind(all, strRanks), over: 'Overcards', set: 'Set-Draw' };
   const overRanks = new Set(buckets.over.map((c) => c >> 2));
   if (overRanks.size === 1) names.over = 'Overcard';
   const seen = new Set();
@@ -2563,6 +2591,7 @@ const LESSONS = [
       { t: 'h', x: 'Outs und die Regel 4 und 2' },
       { t: 'p', x: '<b>Outs</b> sind Karten, die deine Hand zur wahrscheinlich besten machen. Grobe Schätzung der Trefferchance: Outs <b>× 4</b> auf dem Flop (zwei Karten kommen noch), Outs <b>× 2</b> auf dem Turn (eine Karte kommt noch).' },
       { t: 'draws' },
+      { t: 'tip', x: 'Zähle nur „saubere“ Outs: Karten, nach denen du wahrscheinlich vorn liegst. Rechne vorsichtiger, wenn dein Straight geschlagen werden kann (3-4-5-6-7 verliert gegen jede 8) oder wenn die Karte eine dritte Karte einer Farbe aufs Board bringt.' },
       { t: 'h', x: 'Implied Odds' },
       { t: 'p', x: 'Triffst du deine Hand, gewinnst du oft <b>zusätzlich</b> Geld auf späteren Straßen. Diese erwarteten Zusatzgewinne verbessern deine Odds. Typisch: Set-Mining mit kleinen Paaren.' },
       { t: 'ul', x: ['<b>Set-Mining:</b> Mit einem Taschenpaar lohnt der Call preflop etwa, wenn der effektive Stack mindestens das <b>15-fache</b> des Calls beträgt (Sklansky).', '<b>Reverse Implied Odds:</b> Triffst du, bist du manchmal trotzdem geschlagen (zweitbestes Paar, Flush gegen höheren Flush). Dann verlierst du mehr als du gewinnst.', 'Gegen Spieler, die nicht zahlen (Mäuschen, Fels), sind die Implied Odds schlechter. Gegen Calling Stations besser.'] },
@@ -2620,19 +2649,21 @@ const GLOSSARY = [
   ['Button (BTN)', 'Die Dealer-Position, die in jeder Setzrunde nach dem Flop zuletzt handelt.'],
   ['C-Bet', 'Continuation-Bet: Wette des Preflop-Aggressors auf dem Flop.'],
   ['Check-Raise', 'Erst checken, dann gegen die Wette des Gegners erhöhen.'],
+  ['Doppelter Gutshot', 'Zwei Gutshots zugleich. Mit 3-4-5-7 und einem Ass vollendet eine 6 (3-7) oder eine 2 (A-5) den Straight. Wie beim OESD sind es 8 Outs, die Straights sind aber oft niedriger.'],
   ['Draw', 'Unfertige Hand, die noch eine Karte braucht (Flush-Draw, Straight-Draw).'],
   ['EV (Erwartungswert)', 'Durchschnittlicher Gewinn oder Verlust einer Entscheidung auf lange Sicht.'],
+  ['Einseitiger Straight-Draw', 'Vier Karten in Folge, aber nur an einem Ende offen: A-2-3-4 braucht eine 5, J-Q-K-A eine 10. Es hilft nur ein Kartenwert, also 4 Outs wie beim Gutshot (viele nennen ihn auch so). A-2-3-4-5 ist der niedrigste Straight und verliert gegen jeden höheren, 10-J-Q-K-A ist der höchste.'],
   ['Equity', 'Dein Anteil am Pot, wenn alle Karten bis zum Showdown ausgespielt werden.'],
   ['Fold Equity', 'Der Teil deines Gewinns, der daher stammt, dass der Gegner aufgibt.'],
   ['Gap-Konzept', 'Um einem Raise zu folgen, brauchst du eine bessere Hand als zum Eröffnen.'],
-  ['Gutshot', 'Straight-Draw mit nur einer Karte, die ihn vervollständigt (4 Outs).'],
+  ['Gutshot', 'Straight-Draw, dem genau ein Kartenwert in der Mitte fehlt (4 Outs). Beispiel: 5-6-8-9 braucht eine 7. Fehlt die Karte am Rand, heißt es einseitiger Straight-Draw.'],
   ['Implied Odds', 'Zusätzlicher Gewinn auf späteren Straßen, wenn du triffst.'],
   ['In Position (IP)', 'Du handelst nach dem Gegner.'],
   ['Isolation-Raise', 'Erhöhung gegen Limper, um heads-up zu spielen.'],
   ['Kicker', 'Die höchste Beikarte, die über Gleichstand entscheidet.'],
   ['Limp', 'Preflop nur den Big Blind callen, statt zu erhöhen.'],
   ['Nuts', 'Die bestmögliche Hand auf dem aktuellen Board.'],
-  ['OESD', 'Open-Ended Straight Draw: Straight-Draw mit 8 Outs.'],
+  ['OESD', 'Open-Ended Straight Draw: vier Karten in Folge, an beiden Enden kann der Straight vollendet werden (8 Outs). Beispiel: 5-6-7-8 braucht eine 4 oder eine 9.'],
   ['Out of Position (OOP)', 'Du musst vor dem Gegner handeln.'],
   ['Outs', 'Karten, die deine Hand verbessern.'],
   ['Overcards', 'Karten höher als alle Karten auf dem Board.'],
@@ -2653,8 +2684,10 @@ const GLOSSARY = [
 const DRAW_TABLE = [
   ['Flush-Draw', 9, '35 %', '20 %'],
   ['Open-Ended Straight Draw', 8, '31 %', '17 %'],
+  ['Doppelter Gutshot', 8, '31 %', '17 %'],
   ['Flush-Draw + Gutshot', 12, '45 %', '26 %'],
   ['Gutshot', 4, '17 %', '9 %'],
+  ['Einseitiger Straight-Draw', 4, '17 %', '9 %'],
   ['Zwei Overcards', 6, '24 %', '13 %'],
   ['Eine Overcard', 3, '13 %', '7 %'],
   ['Taschenpaar zum Set', 2, '8 %', '4 %']
@@ -2810,7 +2843,17 @@ function qOuts() {
     const hasDraw = info.parts.some((p) => p.key === 'flush' || p.key === 'straight');
     if (!hasDraw && chance(0.75)) continue;
     const n = info.n, mult = nb === 3 ? 4 : 2, rl = nb === 3 ? 'Flop' : 'Turn';
-    const parts = info.parts.map((p) => p.label + ': ' + p.n).join(', ');
+    const RANK_PL = ['Zweier', 'Dreier', 'Vierer', 'Fünfer', 'Sechser', 'Siebener', 'Achter', 'Neuner', 'Zehner', 'Buben', 'Damen', 'Könige', 'Asse'];
+    const partTxt = (p) => {
+      let t = p.label;
+      if (p.key === 'straight' || p.key === 'over') {
+        const byRank = {};
+        p.cards.forEach((c) => { byRank[c >> 2] = (byRank[c >> 2] || 0) + 1; });
+        t += ' (' + Object.keys(byRank).map(Number).sort((a, b) => a - b).map((r) => byRank[r] + ' ' + RANK_PL[r]).join(' + ') + ')';
+      }
+      return t + ': ' + p.n;
+    };
+    const outsTxt = info.parts.length > 1 ? info.parts.map(partTxt).join(' + ') + ' = <b>' + n + '</b>' : partTxt(info.parts[0]).replace(/: (\d+)$/, ': <b>$1</b>');
     const visual = { hole, board };
     if (variant === 'count') {
       const vals = uniqOpts(n, [n - 1, n + 1, n - 2, n + 2, n + 3, n - 3], 4).filter((x) => x > 0);
@@ -2819,7 +2862,7 @@ function qOuts() {
       return {
         kind: 'choice', drill: 'outs', visual, prompt: 'Wie viele <b>Outs</b> hast du? (Karten, die dir eine wahrscheinlich beste Hand geben)',
         options: vals.map((v) => ({ id: String(v), label: String(v) })), correct: String(n),
-        explain: 'Deine Outs: ' + parts + ' = <b>' + n + '</b>.', lesson: 'outs'
+        explain: 'Deine Outs: ' + outsTxt + '.', lesson: 'outs'
       };
     }
     if (variant === 'chance') {
@@ -3017,6 +3060,7 @@ function makeQuestion(id) {
 const $app = document.getElementById('app');
 /* Zielplattform: wird beim Bauen eingesetzt ('artifact' = Claude, 'web' = Offline-Web-App, 'app' = iPhone-App) */
 const TARGET = 'web';
+const BUILD = '23.12.2026 · 072606';
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /* Tempo: act = Bedenkzeit je Gegner-Aktion, street = Zusatzpause bei neuen Karten, fast = nach eigenem Fold,
    start = Pause vor der ersten Aktion, end = Pause bis das Ergebnis erscheint (alles in ms) */
@@ -4098,7 +4142,7 @@ function moreHTML() {
   h += '<div class="set"><label>Tisch</label><div class="btnrow"><button class="btn ghost" data-a="newtable">Neuer Tisch (neue Sitzordnung)</button><button class="btn ghost" data-a="intro">Einführung anzeigen</button></div></div>';
   h += homeCardHTML();
   h += '<div class="set"><label>Fortschritt</label>' + (UI.confirmReset ? '<div class="btnrow"><button class="btn danger" data-a="reset-do">Wirklich löschen</button><button class="btn ghost" data-a="reset-cancel">Abbrechen</button></div>' : '<button class="btn ghost" data-a="reset">Fortschritt zurücksetzen</button>') + '<p class="fine">Löscht XP, Statistik und gespeicherte Hände. Einstellungen bleiben.</p></div>';
-  h += '<div class="about"><h4>Über diese App</h4><p>Trainings-App ohne Echtgeld. Die Gegner sind Programme mit festen Spielstilen, die Analyse ist ein Modell mit Simulationen. Die Starthand-Gruppen stammen von David Sklansky und Mason Malmuth und wurden für No-Limit angepasst.</p><p>Läuft komplett auf deinem Gerät. ' + aboutStore() + '</p></div></div>';
+  h += '<div class="about"><h4>Über diese App</h4><p>Trainings-App ohne Echtgeld. Die Gegner sind Programme mit festen Spielstilen, die Analyse ist ein Modell mit Simulationen. Die Starthand-Gruppen stammen von David Sklansky und Mason Malmuth und wurden für No-Limit angepasst.</p><p>Läuft komplett auf deinem Gerät. ' + aboutStore() + '</p><p class="fine">Version ' + esc(BUILD) + '</p></div></div>';
   return h;
 }
 
